@@ -806,7 +806,7 @@ Meow's beacon mode replays one keyboard macro at every cursor, so auto-paired de
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-miscellaneous.el" :mkdirp yes
 (defcustom my/alpha-background 90
   "Background opacity (0-100) used when transparency is enabled.
-Matches `st.alpha: 0.9' in xresources. Needs a compositor (xcompmgr)."
+Matches `st.alpha: 0.9' in xresources. Needs a compositor (picom)."
   :type 'integer
   :group 'convenience)
 
@@ -846,7 +846,7 @@ The NS port ignores `alpha-background', so macOS falls back to
   :hook (org-mode . visual-line-mode)
   :init
   (setq-default visual-fill-column-center-text t)
-  (setq-default visual-fill-column-width 140)
+  (setq-default visual-fill-column-width 400)
   (setq-default visual-fill-column-enable-sensible-window-split t)
 
   (add-hook 'visual-line-mode-hook #'visual-fill-column-for-vline)
@@ -861,7 +861,7 @@ The NS port ignores `alpha-background', so macOS falls back to
   ;; isn't autoloaded; when the mode enables later it reads the local width.
   (add-hook 'org-mode-hook
             (lambda ()
-              (setq-local visual-fill-column-width 140)
+              (setq-local visual-fill-column-width 100)
               (when (bound-and-true-p visual-fill-column-mode)
                 (visual-fill-column-adjust))))
 
@@ -916,6 +916,32 @@ The NS port ignores `alpha-background', so macOS falls back to
    :defer t
    :ensure t
    :config (add-to-list 'org-babel-load-languages '(racket . t)))
+
+  (define-derived-mode simply-scheme-mode racket-mode "Simply-Scheme"
+    "Racket mode that also highlights the names `#lang simply-scheme' adds.")
+
+  (font-lock-add-keywords
+   'simply-scheme-mode
+   `((,(regexp-opt '("accumulate" "align" "appearances" "before?" "bf" "bl"
+                     "butfirst" "butlast" "char->word" "children" "datum"
+                     "every" "item" "keep" "make-node" "member?" "reduce"
+                     "repeated" "se" "sentence" "sentence?" "show" "show-line"
+                     "string->word" "trace" "untrace" "word" "word->string"
+                     "word?")
+                   'symbols)
+      . font-lock-builtin-face))
+   'append)
+
+  (define-derived-mode sicp-mode racket-mode "SICP"
+    "Racket mode that also highlights the names `#lang sicp' adds.")
+
+  (font-lock-add-keywords
+   'sicp-mode
+   `((,(regexp-opt '("amb" "cons-stream" "dec" "inc" "nil" "runtime"
+                     "stream-null?" "the-empty-stream")
+                   'symbols)
+      . font-lock-builtin-face))
+   'append)
 #+end_src
 
 **** paredit
@@ -1137,6 +1163,7 @@ Setup org mode basics:
 - log done with time
 - also logged status updates should be foldable and separate from rest
   of header content
+- links to files and notes open in the current window instead of a split
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-org.el" :mkdirp yes
 ;;; tony-emacs-org.el --- Org mode, agenda, and export helpers  -*- lexical-binding: t; -*-
   (use-package
@@ -1152,6 +1179,7 @@ Setup org mode basics:
    :config
    (setq org-startup-indented t)
    (add-to-list 'org-src-lang-modes '("typescript" . typescript-ts))
+   (setf (alist-get 'file org-link-frame-setup) #'find-file)
    )
 #+end_src
 
@@ -1279,6 +1307,15 @@ Org skips the colour commands for a fragment whose neighbour in the buffer has t
   :ensure (:host github :repo "casouri/valign")
   :hook (org-mode . valign-mode)
   :custom (valign-fancy-bar t))
+#+end_src
+
+*** org-indent stale agent timers
+=org-indent-mode= indents a buffer from a repeating 0.2s idle timer that cancels itself once no buffer is left to indent, but it only cancels the timer held in =org-indent-agent-timer=. Turning =org-indent-mode= off and on in a buffer before the agent finishes starts a second timer and overwrites that variable, so the first one keeps firing forever. On its own a stale timer finds no work and returns, but valign advises =org-indent-initialize-agent= to re-align every table in the current buffer whenever the agent has nothing left to do. Each stale timer therefore re-measures all tables on every idle pause, which makes holding =j= or =k= stutter in a note with tables and LaTeX previews. Once the agent has no buffers left, every timer that calls it is cancelled, so valign still re-aligns once after indentation finishes and then stops.
+#+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-org.el" :mkdirp yes
+(with-eval-after-load 'org-indent
+  (define-advice org-indent-initialize-agent (:after () cancel-stale-timers)
+    (unless org-indent-agentized-buffers
+      (cancel-function-timers #'org-indent-initialize-agent))))
 #+end_src
 
 *** org math input (laas)
@@ -1477,7 +1514,22 @@ Tasks file plus every denote note; =my/denote-org-files= is called lazily (org-r
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-org.el" :mkdirp yes
 (use-package ob-racket
   :ensure (:host github :repo "DEADB17/ob-racket")
-  :after org)
+  :after org
+  :config
+  (add-to-list 'org-src-lang-modes '("simply-scheme" . simply-scheme))
+  (add-to-list 'org-babel-tangle-lang-exts '("simply-scheme" . "rkt"))
+  (defvar org-babel-default-header-args:simply-scheme
+    '((:cmd . "racket --require-script") (:lang . "simply-scheme")))
+  (defun org-babel-execute:simply-scheme (body params)
+    "Run BODY with ob-racket as `#lang simply-scheme'."
+    (org-babel-execute:racket body params))
+  (add-to-list 'org-src-lang-modes '("sicp" . sicp))
+  (add-to-list 'org-babel-tangle-lang-exts '("sicp" . "rkt"))
+  (defvar org-babel-default-header-args:sicp
+    '((:cmd . "racket --require-script") (:lang . "sicp")))
+  (defun org-babel-execute:sicp (body params)
+    "Run BODY with ob-racket as `#lang sicp'."
+    (org-babel-execute:racket body params)))
 #+end_src
 
 *** custom utilities
@@ -1543,43 +1595,44 @@ Collapse every source block in the buffer. The inverse is =org-show-block-all= f
 ** ~denote.el~
 *** use and config denote
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-denote.el" :mkdirp yes
-;;; tony-emacs-denote.el --- Denote note-taking stack  -*- lexical-binding: t; -*-
-(use-package
- denote
- :ensure (:host github :repo "protesilaos/denote")
- :demand t
- :init
- :bind
- (("C-c n n" . denote)
-  ("C-c n N" . denote-type)
-  ("C-c n d" . denote-sort-dired)
-  ("C-c n l" . denote-link)
-  ("C-c n L" . denote-add-links)
-  ("C-c n b" . denote-backlinks)
-  ("C-c n r" . denote-rename-file)
-  ("C-c n k" . denote-rename-file-keywords)
-  ("C-c n i" . denote-link-after-creating)
-  ("C-c n I" . denote-link-after-creating-with-command))
- :config
- (setq denote-file-type 'org)
- (setq denote-workdir (expand-file-name "~/Documents/org/work-notes"))
- (setq denote-directory (expand-file-name "~/Documents/org/denote"))
- (setq denote-known-keywords
-       '("emacs"
-         "org mode"
-         "denote"
-         "game dev"
-         "godot"
-         "C"
-         "lisp"
-         "typescript"
-         "javascript"
-         "angular"
-         "ngrx"
-         "hand tools"
-         "power tools"
-         "offroading"
-         "preparedness")))
+  ;;; tony-emacs-denote.el --- Denote note-taking stack  -*- lexical-binding: t; -*-
+  (use-package
+   denote
+   :ensure (:host github :repo "protesilaos/denote")
+   :demand t
+   :init
+   :bind
+   (("C-c n n" . denote)
+    ("C-c n N" . denote-type)
+    ("C-c n d" . denote-sort-dired)
+    ("C-c n l" . denote-link)
+    ("C-c n L" . denote-add-links)
+    ("C-c n b" . denote-backlinks)
+    ("C-c n r" . denote-rename-file)
+    ("C-c n k" . denote-rename-file-keywords)
+    ("C-c n i" . denote-link-after-creating)
+    ("C-c n I" . denote-link-after-creating-with-command))
+   :config
+   (setq denote-file-type 'org)
+   (setq denote-org-store-link-to-heading 'id)
+   (setq denote-workdir (expand-file-name "~/Documents/org/work-notes"))
+   (setq denote-directory (expand-file-name "~/Documents/org/denote"))
+   (setq denote-known-keywords
+         '("emacs"
+           "org mode"
+           "denote"
+           "game dev"
+           "godot"
+           "C"
+           "lisp"
+           "typescript"
+           "javascript"
+           "angular"
+           "ngrx"
+           "hand tools"
+           "power tools"
+           "offroading"
+           "preparedness")))
 #+end_src
 *** use and config denote-journal
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-denote.el" :mkdirp yes
@@ -1709,20 +1762,28 @@ possible obsidian usage
 
 *** use and config consult denote
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-denote.el" :mkdirp yes
-(use-package consult-denote
-  :ensure (:host github :repo "protesilaos/consult-denote")
-  :bind
-  (("C-c n c f" . consult-denote-find)
-   ("C-c n c g" . consult-denote-grep))
+  (use-package consult-denote
+    :ensure (:host github :repo "protesilaos/consult-denote")
+    :bind
+    (("C-c n c f" . consult-denote-find)
+     ("C-c n c g" . consult-denote-grep))
 
-  :custom
-  (consult-denote-find-command 'consult-fd)
-  (consult-denote-grep-command 'consult-ripgrep)
+    :custom
+    (consult-denote-find-command 'consult-fd)
+    (consult-denote-grep-command 'consult-ripgrep)
 
-  :config
-  (consult-denote-mode 1))
+    :config
+    (consult-denote-mode 1))
 #+end_src
 
+*** use and config denote-org
+This is used to quickly create a new denote from a header in an org file
+
+#+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-denote.el" :mkdirp yes
+(use-package denote-org
+  :ensure (:host github :repo "protesilaos/denote-org")
+  :after denote)
+#+end_src
 
 *** provide module
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-denote.el" :mkdirp yes
@@ -1774,7 +1835,6 @@ The figure template lives beside this file in =templates/inkscape-figure.svg= an
 (declare-function org-latex-export-to-pdf "ox-latex")
 (declare-function org-open-file "org")
 (declare-function org-yank-image-autogen-filename "org")
-(declare-function denote-retrieve-filename-identifier "denote")
 (declare-function server-edit "server")
 (declare-function laas-mode "laas")
 (declare-function meow-insert-mode "meow")
@@ -1790,8 +1850,7 @@ The figure template lives beside this file in =templates/inkscape-figure.svg= an
   :type 'file)
 
 (defcustom my/inkscape-figures-directory "figures"
-  "Directory holding figures, relative to the note.
-Each note gets its own subdirectory in it."
+  "Directory holding figures, relative to the note."
   :type 'string)
 
 (defcustom my/inkscape-shortcut-manager-directory
@@ -1805,9 +1864,9 @@ Each note gets its own subdirectory in it."
 #+end_src
 
 *** where figures live
-Every note has its own folder, so two notes can both have a =graph.svg=. A denote note uses its identifier, =figures/20261114T140132/graph.svg=, which stays the same when the note's title or keywords change. Any other Org file uses its base name, =figures/SICP/graph.svg=; renaming such a file means renaming the folder by hand and fixing the links.
+All notes in a directory share one flat =figures/= folder beside them, so a link like =[[file:figures/graph.svg]]= does not depend on which note it is in. Extracting a heading into its own note (=denote-org-extract-org-subtree=), refiling it, or renaming the note leaves every figure link working with nothing to move. Do not add per-note subfolders back: the link would then encode the note, and splitting a note would strand its figures.
 
-A title that would reuse a name in the same note gets a number instead of a prompt: =graph.svg=, =graph-2.svg=, =graph-3.svg=.
+A title that would reuse an existing name gets a number instead of a prompt: =graph.svg=, =graph-2.svg=, =graph-3.svg=. Older notes still link into per-note subfolders such as =figures/20261114T140132/=; those links keep working and the figures still render when opened with =C-c e=.
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-inkscape.el" :mkdirp yes
 (defun my/inkscape--note-file ()
   "File of the current note, or a `user-error' when there is none."
@@ -1816,14 +1875,10 @@ A title that would reuse a name in the same note gets a number instead of a prom
 
 (defun my/inkscape--figure-dir (&optional file)
   "Figure directory of note FILE, default the current buffer's file."
-  (let* ((file (or file (my/inkscape--note-file)))
-         (id (or (and (fboundp 'denote-retrieve-filename-identifier)
-                      (ignore-errors (denote-retrieve-filename-identifier file)))
-                 (file-name-base file))))
+  (let ((file (or file (my/inkscape--note-file))))
     (file-name-as-directory
-     (expand-file-name
-      id (expand-file-name my/inkscape-figures-directory
-                           (file-name-directory file))))))
+     (expand-file-name my/inkscape-figures-directory
+                       (file-name-directory file)))))
 
 (defun my/inkscape--rendered (file)
   "Path of the LaTeX-rendered copy of figure FILE."
@@ -1852,15 +1907,17 @@ Each line is indented by INDENT columns."
 #+end_src
 
 *** rendering on save
-Inkscape text is not rendered as text. On every save a watcher on the note's figure folder runs three programs in a row, in the background:
+Inkscape text is not rendered as text. On every save a watcher on the figure folder runs three programs in a row, in the background:
 
 1. =inkscape --export-latex= splits the figure into a PDF without text and a =.pdf_tex= file that places each text object with LaTeX;
 2. =pdflatex= compiles a small =standalone= document that loads =my/latex-math-macros= and inputs the =.pdf_tex=;
-3. =pdf2svg= turns that into =figures/<note>/.rendered/<name>.svg=.
+3. =pdf2svg= turns that into =figures/.rendered/<name>.svg=.
 
 So =$\RR \to f(x)$= typed as plain text in Inkscape shows as real maths in the note, with the same macros as the inline previews. Pure black in the result is replaced by =currentColor=, which Emacs fills with the default foreground: figures are light on a dark theme and follow theme changes. Colours other than black are kept as drawn, including white fills.
 
-The Org link points at the source SVG, never at the rendered copy, so export and other tools see the real figure. =.rendered= can be deleted at any time; =M-x my/inkscape-render-figures= rebuilds it for the current note (useful on a second machine, if the folder is not synced).
+The Org link points at the source SVG, never at the rendered copy, so export and other tools see the real figure. =.rendered= can be deleted at any time; =M-x my/inkscape-render-figures= rebuilds it for every figure the current note links to (useful on a second machine, if the folder is not synced).
+
+The export runs with D-Bus disabled. Otherwise it tries to contact an Inkscape that is already open and crashes with =Gio::DBus::Error= if that one does not answer. A crash of the export is reported as =env failed=.
 
 A failure, typically a LaTeX error in a label, leaves the previous rendered copy in place, prints a one-line message and puts the details in the =*inkscape-figures*= buffer. Inkscape writes a file more than once per save, so events are collected for half a second before a render starts, and a save that arrives during a render queues exactly one more.
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-inkscape.el" :mkdirp yes
@@ -1922,7 +1979,8 @@ A failure, typically a LaTeX error in a label, leaves the previous rendered copy
                 "\\end{document}\n"))
       (my/inkscape--chain
        file dir
-       `(("inkscape" ,file "--export-area-drawing" "--export-type=pdf"
+       `(("env" "DBUS_SESSION_BUS_ADDRESS=disabled:"
+          "inkscape" ,file "--export-area-drawing" "--export-type=pdf"
           "--export-latex" ,(concat "--export-filename=" dir name ".pdf"))
          ("pdflatex" "-interaction=nonstopmode" "-halt-on-error"
           ,(concat name ".wrap.tex"))
@@ -1994,17 +2052,23 @@ A failure, typically a LaTeX error in a label, leaves the previous rendered copy
                                            (org-element-end link)))))))))))
 
 (defun my/inkscape-render-figures ()
-  "Render every figure of the current note again."
+  "Render every SVG figure linked from the current note again."
   (interactive nil org-mode)
-  (let* ((dir (my/inkscape--figure-dir))
-         (files (and (file-directory-p dir)
-                     (directory-files dir t "\\`[^.].*\\.svg\\'"))))
+  (let ((files (seq-filter
+                #'file-exists-p
+                (delete-dups
+                 (org-element-map (org-element-parse-buffer) 'link
+                   (lambda (link)
+                     (let ((path (org-element-property :path link)))
+                       (and (equal (org-element-property :type link) "file")
+                            (string-suffix-p ".svg" path t)
+                            (expand-file-name path)))))))))
     (mapc #'my/inkscape--render files)
     (message "Rendering %d figure(s)" (length files))))
 #+end_src
 
 *** showing the rendered copy
-The =file= link type's =:preview= function is wrapped: a link to an SVG that has a rendered copy beside it shows the copy, anything else behaves as before. Link previews are switched on for every Org buffer at startup (=C-c C-x C-v= toggles them in a buffer), and opening a note starts the watcher if the note already has a figure folder.
+The =file= link type's =:preview= function is wrapped: a link to an SVG that has a rendered copy beside it shows the copy, anything else behaves as before. Link previews are switched on for every Org buffer at startup (=C-c C-x C-v= toggles them in a buffer), and opening a note starts the watcher if its figure folder exists.
 
 A new figure shows as an empty box the size of the page until its first save from Inkscape. A figure with no rendered copy (drawn elsewhere, or =.rendered= deleted) is shown raw: black on transparent, hard to see on a dark theme, until it is saved again or =M-x my/inkscape-render-figures= is run.
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-inkscape.el" :mkdirp yes
@@ -2034,7 +2098,9 @@ See `org-link-preview-file' for OV, PATH and LINK."
 |----------------------------+----------------------------------------------------------------------------------------------|
 | has a link to an =.svg=    | opens that figure in Inkscape                                                                |
 | has other text             | the text is the title: creates the figure from the template, replaces the line with caption, name and link, opens Inkscape |
-| is empty                   | asks which of this note's figures to open, newest first, and puts its link block on the kill ring |
+| is empty                   | asks which figure to open, newest first,              and puts its link block on the kill ring |
+
+=C-u C-c e= copies a figure instead: it asks which one, copies its SVG and its rendered picture under a new name, and replaces the line with the copy's link block without opening Inkscape. Text on the line becomes the copy's title; on an empty line the copy keeps the original's caption and gets a =-2= name. The copy is independent, so drawing on it (=C-c e= on its link) leaves the original alone. The preview appears at once from the copied rendered picture; the watcher still renders the new SVG once in the background, which produces the same picture.
 
 Opening a figure also starts the watcher for its folder and the shortcut manager. Inkscape is started detached, so it survives an Emacs restart.
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-inkscape.el" :mkdirp yes
@@ -2061,39 +2127,70 @@ Opening a figure also starts the watcher for its folder and the shortcut manager
     (my/inkscape--open file)
     (message "Created %s" (file-relative-name file))))
 
-(defun my/inkscape--pick ()
-  "Choose one of the current note's figures, open it and copy its link."
+(defun my/inkscape--read-figure (prompt)
+  "Read one of the note's figures with PROMPT, newest first; return its file."
   (let* ((dir (my/inkscape--figure-dir))
          (files (and (file-directory-p dir)
                      (sort (directory-files dir t "\\`[^.].*\\.svg\\'")
                            #'file-newer-than-file-p)))
          (names (mapcar #'file-name-base files)))
     (unless names
-      (user-error "This note has no figures yet; type a title on the line first"))
-    (let* ((name (completing-read
-                  "Figure: "
-                  (lambda (string pred action)
-                    (if (eq action 'metadata)
-                        '(metadata (display-sort-function . identity)
-                                   (cycle-sort-function . identity))
-                      (complete-with-action action names string pred)))
-                  nil t))
-           (file (expand-file-name (concat name ".svg") dir)))
-      (kill-new (my/inkscape--link-block
-                 (let ((title (string-replace "-" " " name)))
-                   (concat (upcase (substring title 0 1)) (substring title 1)))
-                 file))
-      (my/inkscape--open file)
-      (message "Opened %s; its link block is on the kill ring" name))))
+      (user-error "No figures yet; type a title on the line first"))
+    (expand-file-name
+     (concat (completing-read
+              prompt
+              (lambda (string pred action)
+                (if (eq action 'metadata)
+                    '(metadata (display-sort-function . identity)
+                               (cycle-sort-function . identity))
+                  (complete-with-action action names string pred)))
+              nil t)
+             ".svg")
+     dir)))
 
-(defun my/inkscape-figure-dwim ()
+(defun my/inkscape--title (file)
+  "Caption made from the name of figure FILE."
+  (let ((title (string-replace "-" " " (file-name-base file))))
+    (concat (upcase (substring title 0 1)) (substring title 1))))
+
+(defun my/inkscape--pick ()
+  "Choose a figure, open it and copy its link."
+  (let ((file (my/inkscape--read-figure "Figure: ")))
+    (kill-new (my/inkscape--link-block (my/inkscape--title file) file))
+    (my/inkscape--open file)
+    (message "Opened %s; its link block is on the kill ring"
+             (file-name-base file))))
+
+(defun my/inkscape--copy (title)
+  "Replace the current line with a copy of a chosen figure, titled TITLE.
+An empty TITLE reuses the chosen figure's caption."
+  (let* ((source (my/inkscape--read-figure "Copy figure: "))
+         (title (if (string-empty-p title) (my/inkscape--title source) title))
+         (dir (my/inkscape--figure-dir))
+         (file (expand-file-name
+                (concat (my/inkscape--slug title dir) ".svg") dir))
+         (indent (current-indentation)))
+    (when (file-exists-p (my/inkscape--rendered source))
+      (copy-file (my/inkscape--rendered source) (my/inkscape--rendered file)))
+    (copy-file source file)
+    (delete-region (pos-bol) (pos-eol))
+    (insert (my/inkscape--link-block title file indent))
+    (my/inkscape--refresh file)
+    (message "Copied %s to %s" (file-name-base source) (file-name-base file))))
+
+(defun my/inkscape-figure-dwim (&optional copy)
   "Open, create or pick an Inkscape figure, depending on the current line.
 On a line with a link to an SVG, open it.  On a line with other
 text, use the text as the title of a new figure.  On an empty
-line, choose among the note's figures."
-  (interactive nil org-mode)
+line, choose among existing figures.  With prefix argument COPY,
+replace the line with a copy of an existing figure instead,
+titled by the line's text if there is any."
+  (interactive "P" org-mode)
   (let ((line (string-trim (buffer-substring-no-properties (pos-bol) (pos-eol)))))
     (cond
+     ((and copy (string-match-p "\\`\\(?:\\*+ \\|#\\+\\|.*\\[\\[\\)" line))
+      (user-error "Put the copy's title on a plain line, or leave the line empty"))
+     (copy (my/inkscape--copy line))
      ((string-match "\\[\\[\\(?:file:\\)?\\([^]]+\\.svg\\)\\]" line)
       (my/inkscape--open (expand-file-name (match-string 1 line))))
      ((string-empty-p line) (my/inkscape--pick))
@@ -2587,7 +2684,7 @@ Things to know:
 - The manager starts a listener for every Inkscape window, including menus and tooltips; the "New window!" lines in its log are that and are harmless.
 
 *** pasted images
-An image pasted with =M-x yank-media= goes into the same per-note folder as the Inkscape figures and is inserted as a plain =[[file:...]]= link, so it previews inline like a figure. The name prompt is turned into a file name the same way a figure title is; an empty answer uses a timestamp.
+An image pasted with =M-x yank-media= goes into the same =figures/= folder as the Inkscape figures and is inserted as a plain =[[file:...]]= link, so it previews inline like a figure. The name prompt is turned into a file name the same way a figure title is; an empty answer uses a timestamp.
 
 The link is previewed as soon as it is inserted by advising Org's image handler, =org--image-yank-media-handler=. It is an internal function: if pasted images stop previewing after an Org upgrade, check that it still exists under that name.
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-inkscape.el" :mkdirp yes
@@ -4129,6 +4226,8 @@ Flycheck stays off in the agenda buffer, which has no checker and would otherwis
  (corfu-preview-current 'insert) ; insert previewed candidate
  (corfu-preselect 'prompt)
  (corfu-on-exact-match nil) ; Don't auto expand tempel snippets
+ ;; There is no plain word list on this system, so the ispell capf errors on every auto-completion.
+ (text-mode-ispell-word-completion nil)
  ;; C-j/C-k cycle like vertico. TAB is left to Copilot/NES accept.
  :bind
  (:map
@@ -4640,7 +4739,7 @@ Keybinds extend the existing =C-c a= prefix:
 #+end_src
 
 *** render mermaid blocks in org
-=mermaid-mode= also defines the Babel executor for mermaid source blocks, which calls the =mmdc= CLI and writes an SVG; it loads with Org so the executor exists before any block has been edited. Do not also install =ob-mermaid=: it defines the same function, and whichever package loads last silently replaces the other. =C-c C-c= renders the block and previews the image under it; =C-c '= edits it in =mermaid-mode=. A named block needs no =:file=: the SVG is called after the =#+name= and goes in the note's Inkscape figure directory (=figures/<denote id>/=, see =inkscape.el=), so drawn figures and diagrams sit together. An unnamed block needs an explicit =:file=, which is still placed in that directory.
+=mermaid-mode= also defines the Babel executor for mermaid source blocks, which calls the =mmdc= CLI and writes an SVG; it loads with Org so the executor exists before any block has been edited. Do not also install =ob-mermaid=: it defines the same function, and whichever package loads last silently replaces the other. =C-c C-c= renders the block and previews the image under it; =C-c '= edits it in =mermaid-mode=. A named block needs no =:file=: the SVG is called after the =#+name= and goes in the Inkscape figure directory (=figures/=, see =inkscape.el=), so drawn figures and diagrams sit together. An unnamed block needs an explicit =:file=, which is still placed in that directory.
 
 #+begin_src org
 ,#+name: login-flow
@@ -4656,7 +4755,7 @@ The diagram theme is chosen when the block runs: =dark= under a dark Emacs theme
 
 Emacs draws SVG with librsvg, which skips the HTML labels Mermaid uses by default, so flowchart nodes would render as empty boxes. =my/mermaid-config= turns HTML labels off so every label is plain SVG text, and turns off =useMaxWidth= so each SVG carries its real width instead of =100%=. It is written to a JSON file in the temp directory when =mermaid-mode= loads and passed to every =mmdc= run through =mermaid-flags=. Diagrams rendered before this need a re-run.
 
-Org limits a previewed image to =fill-column= by default, which shrinks a wide diagram to unreadable text, and =visual-fill-column-width= does not change it. =org-image-max-width= is set to the window width instead. Org measures whichever window is selected when it draws a preview, so previews are drawn in a window showing the buffer; otherwise a preview drawn from another frame overflows and is cut off.
+Org limits a previewed image to =fill-column= by default, which shrinks a wide diagram to unreadable text, and =visual-fill-column-width= does not change it. =org-image-max-width= is set to the window width instead. Org measures whichever window is selected when it draws a preview, so previews are drawn in a window showing the buffer; otherwise a preview drawn from another frame overflows and is cut off. Selecting that window would move point to the window's own position, so the caller's point is kept; without that, a caller that walks the buffer with a search loop finds the same link again forever and freezes Emacs.
 
 librsvg also drops the space at the start of each word's =tspan=, so multi-word labels run together. After each render the SVG's root element gets =xml:space="preserve"=, which keeps them.
 
@@ -4761,7 +4860,7 @@ It should print =Generating single mermaid chart= and write =/tmp/m.svg=. Withou
   "Call FN with ARGS in a window showing the current buffer, if any."
   (let ((window (get-buffer-window nil t)))
     (if (and window (not (eq window (selected-window))))
-        (with-selected-window window (apply fn args))
+        (save-excursion (with-selected-window window (apply fn args)))
       (apply fn args))))
 
 (with-eval-after-load 'mermaid-mode

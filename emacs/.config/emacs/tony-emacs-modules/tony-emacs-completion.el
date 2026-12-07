@@ -13,6 +13,8 @@
  (corfu-preview-current 'insert) ; insert previewed candidate
  (corfu-preselect 'prompt)
  (corfu-on-exact-match nil) ; Don't auto expand tempel snippets
+ ;; There is no plain word list on this system, so the ispell capf errors on every auto-completion.
+ (text-mode-ispell-word-completion nil)
  ;; C-j/C-k cycle like vertico. TAB is left to Copilot/NES accept.
  :bind
  (:map

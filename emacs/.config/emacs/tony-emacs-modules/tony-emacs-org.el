@@ -12,6 +12,7 @@
    :config
    (setq org-startup-indented t)
    (add-to-list 'org-src-lang-modes '("typescript" . typescript-ts))
+   (setf (alist-get 'file org-link-frame-setup) #'find-file)
    )
 
 (require 'warnings)
@@ -79,6 +80,11 @@
   :ensure (:host github :repo "casouri/valign")
   :hook (org-mode . valign-mode)
   :custom (valign-fancy-bar t))
+
+(with-eval-after-load 'org-indent
+  (define-advice org-indent-initialize-agent (:after () cancel-stale-timers)
+    (unless org-indent-agentized-buffers
+      (cancel-function-timers #'org-indent-initialize-agent))))
 
 (use-package auctex
   :ensure (:host github :repo "emacsmirror/auctex" :files ("texmathp.el"))
@@ -239,7 +245,22 @@
 
 (use-package ob-racket
   :ensure (:host github :repo "DEADB17/ob-racket")
-  :after org)
+  :after org
+  :config
+  (add-to-list 'org-src-lang-modes '("simply-scheme" . simply-scheme))
+  (add-to-list 'org-babel-tangle-lang-exts '("simply-scheme" . "rkt"))
+  (defvar org-babel-default-header-args:simply-scheme
+    '((:cmd . "racket --require-script") (:lang . "simply-scheme")))
+  (defun org-babel-execute:simply-scheme (body params)
+    "Run BODY with ob-racket as `#lang simply-scheme'."
+    (org-babel-execute:racket body params))
+  (add-to-list 'org-src-lang-modes '("sicp" . sicp))
+  (add-to-list 'org-babel-tangle-lang-exts '("sicp" . "rkt"))
+  (defvar org-babel-default-header-args:sicp
+    '((:cmd . "racket --require-script") (:lang . "sicp")))
+  (defun org-babel-execute:sicp (body params)
+    "Run BODY with ob-racket as `#lang sicp'."
+    (org-babel-execute:racket body params)))
 
 (use-package
   ox-md

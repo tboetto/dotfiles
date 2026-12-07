@@ -68,7 +68,7 @@
   "Call FN with ARGS in a window showing the current buffer, if any."
   (let ((window (get-buffer-window nil t)))
     (if (and window (not (eq window (selected-window))))
-        (with-selected-window window (apply fn args))
+        (save-excursion (with-selected-window window (apply fn args)))
       (apply fn args))))
 
 (with-eval-after-load 'mermaid-mode

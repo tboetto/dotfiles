@@ -30,6 +30,32 @@
  :ensure t
  :config (add-to-list 'org-babel-load-languages '(racket . t)))
 
+(define-derived-mode simply-scheme-mode racket-mode "Simply-Scheme"
+  "Racket mode that also highlights the names `#lang simply-scheme' adds.")
+
+(font-lock-add-keywords
+ 'simply-scheme-mode
+ `((,(regexp-opt '("accumulate" "align" "appearances" "before?" "bf" "bl"
+                   "butfirst" "butlast" "char->word" "children" "datum"
+                   "every" "item" "keep" "make-node" "member?" "reduce"
+                   "repeated" "se" "sentence" "sentence?" "show" "show-line"
+                   "string->word" "trace" "untrace" "word" "word->string"
+                   "word?")
+                 'symbols)
+    . font-lock-builtin-face))
+ 'append)
+
+(define-derived-mode sicp-mode racket-mode "SICP"
+  "Racket mode that also highlights the names `#lang sicp' adds.")
+
+(font-lock-add-keywords
+ 'sicp-mode
+ `((,(regexp-opt '("amb" "cons-stream" "dec" "inc" "nil" "runtime"
+                   "stream-null?" "the-empty-stream")
+                 'symbols)
+    . font-lock-builtin-face))
+ 'append)
+
 
 
 (provide 'tony-emacs-languages)

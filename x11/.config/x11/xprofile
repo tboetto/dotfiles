@@ -21,7 +21,8 @@ if $ISLAPTOP; then
 	remaps watch &
 elif $ISDESKTOP; then
 	remaps &
-	trimonarr &
+	# tabmap maps the pen by screen position, so it must run after the layout is set.
+	{ trimonarr; tabmap; } >/dev/null 2>&1 &
 	# The S9 (USB-C) doesn't wake after DPMS sleep, so DPMS stays off and idle only locks
 	# (xsecurelock) and runs an xscreensaver hack. Idle after 600s, dimmer warns for 5s.
 	xset -dpms
@@ -30,7 +31,7 @@ elif $ISDESKTOP; then
 	xss-lock -n /usr/lib/xsecurelock/dimmer -l -- lockscreen &
 fi
 
-autostart="xcompmgr dunst unclutter"
+autostart="picom dunst unclutter"
 
 for program in $autostart; do
 	pidof -s "$program" || "$program" &

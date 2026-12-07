@@ -55,7 +55,7 @@
 
 (defcustom my/alpha-background 90
   "Background opacity (0-100) used when transparency is enabled.
-Matches `st.alpha: 0.9' in xresources. Needs a compositor (xcompmgr)."
+Matches `st.alpha: 0.9' in xresources. Needs a compositor (picom)."
   :type 'integer
   :group 'convenience)
 

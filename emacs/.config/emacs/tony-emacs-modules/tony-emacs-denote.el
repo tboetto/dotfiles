@@ -17,6 +17,7 @@
   ("C-c n I" . denote-link-after-creating-with-command))
  :config
  (setq denote-file-type 'org)
+ (setq denote-org-store-link-to-heading 'id)
  (setq denote-workdir (expand-file-name "~/Documents/org/work-notes"))
  (setq denote-directory (expand-file-name "~/Documents/org/denote"))
  (setq denote-known-keywords
@@ -156,5 +157,9 @@
 
   :config
   (consult-denote-mode 1))
+
+(use-package denote-org
+  :ensure (:host github :repo "protesilaos/denote-org")
+  :after denote)
 
 (provide 'tony-emacs-denote)

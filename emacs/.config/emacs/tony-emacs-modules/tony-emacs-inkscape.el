@@ -14,7 +14,6 @@
 (declare-function org-latex-export-to-pdf "ox-latex")
 (declare-function org-open-file "org")
 (declare-function org-yank-image-autogen-filename "org")
-(declare-function denote-retrieve-filename-identifier "denote")
 (declare-function server-edit "server")
 (declare-function laas-mode "laas")
 (declare-function meow-insert-mode "meow")
@@ -30,8 +29,7 @@
   :type 'file)
 
 (defcustom my/inkscape-figures-directory "figures"
-  "Directory holding figures, relative to the note.
-Each note gets its own subdirectory in it."
+  "Directory holding figures, relative to the note."
   :type 'string)
 
 (defcustom my/inkscape-shortcut-manager-directory
@@ -50,14 +48,10 @@ Each note gets its own subdirectory in it."
 
 (defun my/inkscape--figure-dir (&optional file)
   "Figure directory of note FILE, default the current buffer's file."
-  (let* ((file (or file (my/inkscape--note-file)))
-         (id (or (and (fboundp 'denote-retrieve-filename-identifier)
-                      (ignore-errors (denote-retrieve-filename-identifier file)))
-                 (file-name-base file))))
+  (let ((file (or file (my/inkscape--note-file))))
     (file-name-as-directory
-     (expand-file-name
-      id (expand-file-name my/inkscape-figures-directory
-                           (file-name-directory file))))))
+     (expand-file-name my/inkscape-figures-directory
+                       (file-name-directory file)))))
 
 (defun my/inkscape--rendered (file)
   "Path of the LaTeX-rendered copy of figure FILE."
@@ -142,7 +136,8 @@ Each line is indented by INDENT columns."
                 "\\end{document}\n"))
       (my/inkscape--chain
        file dir
-       `(("inkscape" ,file "--export-area-drawing" "--export-type=pdf"
+       `(("env" "DBUS_SESSION_BUS_ADDRESS=disabled:"
+          "inkscape" ,file "--export-area-drawing" "--export-type=pdf"
           "--export-latex" ,(concat "--export-filename=" dir name ".pdf"))
          ("pdflatex" "-interaction=nonstopmode" "-halt-on-error"
           ,(concat name ".wrap.tex"))
@@ -214,11 +209,17 @@ Each line is indented by INDENT columns."
                                            (org-element-end link)))))))))))
 
 (defun my/inkscape-render-figures ()
-  "Render every figure of the current note again."
+  "Render every SVG figure linked from the current note again."
   (interactive nil org-mode)
-  (let* ((dir (my/inkscape--figure-dir))
-         (files (and (file-directory-p dir)
-                     (directory-files dir t "\\`[^.].*\\.svg\\'"))))
+  (let ((files (seq-filter
+                #'file-exists-p
+                (delete-dups
+                 (org-element-map (org-element-parse-buffer) 'link
+                   (lambda (link)
+                     (let ((path (org-element-property :path link)))
+                       (and (equal (org-element-property :type link) "file")
+                            (string-suffix-p ".svg" path t)
+                            (expand-file-name path)))))))))
     (mapc #'my/inkscape--render files)
     (message "Rendering %d figure(s)" (length files))))
 
@@ -263,39 +264,70 @@ See `org-link-preview-file' for OV, PATH and LINK."
     (my/inkscape--open file)
     (message "Created %s" (file-relative-name file))))
 
-(defun my/inkscape--pick ()
-  "Choose one of the current note's figures, open it and copy its link."
+(defun my/inkscape--read-figure (prompt)
+  "Read one of the note's figures with PROMPT, newest first; return its file."
   (let* ((dir (my/inkscape--figure-dir))
          (files (and (file-directory-p dir)
                      (sort (directory-files dir t "\\`[^.].*\\.svg\\'")
                            #'file-newer-than-file-p)))
          (names (mapcar #'file-name-base files)))
     (unless names
-      (user-error "This note has no figures yet; type a title on the line first"))
-    (let* ((name (completing-read
-                  "Figure: "
-                  (lambda (string pred action)
-                    (if (eq action 'metadata)
-                        '(metadata (display-sort-function . identity)
-                                   (cycle-sort-function . identity))
-                      (complete-with-action action names string pred)))
-                  nil t))
-           (file (expand-file-name (concat name ".svg") dir)))
-      (kill-new (my/inkscape--link-block
-                 (let ((title (string-replace "-" " " name)))
-                   (concat (upcase (substring title 0 1)) (substring title 1)))
-                 file))
-      (my/inkscape--open file)
-      (message "Opened %s; its link block is on the kill ring" name))))
+      (user-error "No figures yet; type a title on the line first"))
+    (expand-file-name
+     (concat (completing-read
+              prompt
+              (lambda (string pred action)
+                (if (eq action 'metadata)
+                    '(metadata (display-sort-function . identity)
+                               (cycle-sort-function . identity))
+                  (complete-with-action action names string pred)))
+              nil t)
+             ".svg")
+     dir)))
 
-(defun my/inkscape-figure-dwim ()
+(defun my/inkscape--title (file)
+  "Caption made from the name of figure FILE."
+  (let ((title (string-replace "-" " " (file-name-base file))))
+    (concat (upcase (substring title 0 1)) (substring title 1))))
+
+(defun my/inkscape--pick ()
+  "Choose a figure, open it and copy its link."
+  (let ((file (my/inkscape--read-figure "Figure: ")))
+    (kill-new (my/inkscape--link-block (my/inkscape--title file) file))
+    (my/inkscape--open file)
+    (message "Opened %s; its link block is on the kill ring"
+             (file-name-base file))))
+
+(defun my/inkscape--copy (title)
+  "Replace the current line with a copy of a chosen figure, titled TITLE.
+An empty TITLE reuses the chosen figure's caption."
+  (let* ((source (my/inkscape--read-figure "Copy figure: "))
+         (title (if (string-empty-p title) (my/inkscape--title source) title))
+         (dir (my/inkscape--figure-dir))
+         (file (expand-file-name
+                (concat (my/inkscape--slug title dir) ".svg") dir))
+         (indent (current-indentation)))
+    (when (file-exists-p (my/inkscape--rendered source))
+      (copy-file (my/inkscape--rendered source) (my/inkscape--rendered file)))
+    (copy-file source file)
+    (delete-region (pos-bol) (pos-eol))
+    (insert (my/inkscape--link-block title file indent))
+    (my/inkscape--refresh file)
+    (message "Copied %s to %s" (file-name-base source) (file-name-base file))))
+
+(defun my/inkscape-figure-dwim (&optional copy)
   "Open, create or pick an Inkscape figure, depending on the current line.
 On a line with a link to an SVG, open it.  On a line with other
 text, use the text as the title of a new figure.  On an empty
-line, choose among the note's figures."
-  (interactive nil org-mode)
+line, choose among existing figures.  With prefix argument COPY,
+replace the line with a copy of an existing figure instead,
+titled by the line's text if there is any."
+  (interactive "P" org-mode)
   (let ((line (string-trim (buffer-substring-no-properties (pos-bol) (pos-eol)))))
     (cond
+     ((and copy (string-match-p "\\`\\(?:\\*+ \\|#\\+\\|.*\\[\\[\\)" line))
+      (user-error "Put the copy's title on a plain line, or leave the line empty"))
+     (copy (my/inkscape--copy line))
      ((string-match "\\[\\[\\(?:file:\\)?\\([^]]+\\.svg\\)\\]" line)
       (my/inkscape--open (expand-file-name (match-string 1 line))))
      ((string-empty-p line) (my/inkscape--pick))

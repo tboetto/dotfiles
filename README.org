@@ -46,7 +46,7 @@ stow emacs
 *Linux*
 
 #+begin_src sh
-stow audio claude desktop emacs music nvim scripts scripts-linux shell x11
+stow audio claude desktop dunst emacs music nvim scripts scripts-linux shell x11
 stow --no-folding inkscape
 #+end_src
 

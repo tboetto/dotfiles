@@ -1,3 +1,5 @@
 #!/bin/sh
 
-yt-dlp --embed-thumbnail -f bestaudio -x --audio-format mp3 --audio-quality 320k $1 -o '%(title)s.%(ext)s'
+yt-dlp --embed-metadata --embed-thumbnail --convert-thumbnails png \
+	--ppa "ThumbnailsConvertor+FFmpeg_o:-vf crop=\"'if(gt(ih,iw),iw,ih)':'if(gt(iw,ih),ih,iw)'\"" \
+	-f bestaudio -x --audio-format mp3 --audio-quality 320k "$1" -o '%(title)s.%(ext)s'

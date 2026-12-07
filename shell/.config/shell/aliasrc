@@ -30,14 +30,15 @@ alias \
 	tksv="tmux kill-server" \
 	ta="tmux attach -t" \
 	tls="tmux ls" \
-	vrc="nvim $HOME/.config/nvim" \
-	zrc="nvim $ZDOTDIR/.zshrc" \
-	arc="nvim $HOME/.config/shell/aliasrc" \
-	axic="nvim $HOME/.local/artixinstall/notesOnDuo.md" \
-	pxic="nvim $HOME/.local/artixinstall/pacs.csv" \
+	vrc="emacsclient -t -a '' $HOME/.config/nvim" \
+	zrc="emacsclient -t -a '' $ZDOTDIR/.zshrc" \
+	arc="emacsclient -t -a '' $HOME/.config/shell/aliasrc" \
+	axic="emacsclient -t -a '' $HOME/.local/artixinstall/notesOnDuo.md" \
+	pxic="emacsclient -t -a '' $HOME/.local/artixinstall/pacs.csv" \
 	gpa="git apply --reject --whitespace=fix" \
 	gcp="git cherry-pick" \
-	magit="nvim -c MagitOnly"
+	magit="nvim -c MagitOnly" \
+	fjvin="echo JTEBU11F170053172"
 
 case "$(uname -s)" in
 	Linux)
