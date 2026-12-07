@@ -281,4 +281,12 @@
       (kill-new slack)
       (message "Subtree exported to clipboard as Slack-formatted text"))))
 
+(defun my/org-hide-src-blocks ()
+  "Collapse every source block in the current buffer."
+  (interactive)
+  (org-babel-map-src-blocks nil
+    (save-excursion
+      (goto-char beg-block)
+      (org-hide-block-toggle t))))
+
 (provide 'tony-emacs-org)

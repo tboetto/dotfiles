@@ -1523,6 +1523,18 @@ Tasks file plus every denote note; =my/denote-org-files= is called lazily (org-r
       (message "Subtree exported to clipboard as Slack-formatted text"))))
 #+end_src
 
+*** hide all src blocks
+Collapse every source block in the buffer. The inverse is =org-show-block-all= for all blocks, or toggle a single block with =TAB= on its =#+begin_src= line.
+#+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-org.el" :mkdirp yes
+(defun my/org-hide-src-blocks ()
+  "Collapse every source block in the current buffer."
+  (interactive)
+  (org-babel-map-src-blocks nil
+    (save-excursion
+      (goto-char beg-block)
+      (org-hide-block-toggle t))))
+#+end_src
+
 *** provide module
 #+begin_src emacs-lisp :tangle "tony-emacs-modules/tony-emacs-org.el" :mkdirp yes
 (provide 'tony-emacs-org)
